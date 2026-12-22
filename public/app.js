@@ -1,4 +1,4 @@
-const money = cents => `R${(cents / 100).toFixed(2)}`;
+const money = cents => `R${(cents / 100).toFixed(2).replace('.', ',')}`;
 const displayTime = time => new Date(time).toLocaleString([], {
   weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'
 });
