@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Desk Order</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <main>
+    <header>
+      <p class="eyebrow">MNDHAVAZI</p>
+      <h1>Lunch, ready when you are.</h1>
+      <p>Choose from today’s menu and a pickup time. We’ll have your order ready for collection.</p>
+    </header>
+    <form id="order-form">
+      <h2 id="menu-title">Daily lunch menu</h2>
+      <p id="menu-date">Loading menu…</p>
+      <p>Choose up to 10 of each item.</p>
+      <div id="menu" class="menu"></div>
+      <h2>Pickup details</h2>
+      <label for="name">Your name</label>
+      <input id="name" name="name" maxlength="100" required autocomplete="name">
+      <label for="pickup">Pickup time</label>
+      <select id="pickup" name="pickup" required><option value="">Loading times…</option></select>
+      <p id="total" class="total">Total: R0,00</p>
+      <button type="submit" disabled>Place order</button>
+    </form>
+    <section id="message" aria-live="polite"></section>
+    <footer><a href="/manage">Edit menu</a> · <a href="/kitchen">Kitchen orders</a></footer>
+  </main>
+</body>
+</html>
