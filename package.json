@@ -2,7 +2,7 @@
   "name": "desk-order",
   "version": "1.0.0",
   "private": true,
-  "description": "A local workplace breakfast ordering application",
+  "description": "A local workplace lunch ordering application",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

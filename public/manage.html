@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Edit menu | Desk Order</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/manage.js" defer></script>
+</head>
+<body>
+  <main>
+    <header>
+      <p class="eyebrow">MNDHAVAZI</p>
+      <h1>Edit the daily menu.</h1>
+      <p>Changes are saved on this computer and appear on the customer menu immediately.</p>
+    </header>
+    <form id="menu-form">
+      <label for="menu-name">Menu title</label>
+      <input id="menu-name" name="name" maxlength="100" required>
+      <label for="menu-date">Menu date</label>
+      <input id="menu-date" name="date" maxlength="100" required>
+      <h2>Menu items</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th scope="col">Category</th><th scope="col">Item</th><th scope="col">Price (R)</th><th scope="col">Action</th></tr>
+          </thead>
+          <tbody id="menu-items"></tbody>
+        </table>
+      </div>
+      <div class="actions">
+        <button id="add-item" type="button">Add item</button>
+        <button type="submit">Save menu</button>
+      </div>
+    </form>
+    <p id="message" role="status" aria-live="polite"></p>
+    <footer><a href="/">Customer menu</a> · <a href="/kitchen">Kitchen orders</a></footer>
+  </main>
+</body>
+</html>

@@ -3,8 +3,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 
-const menuDate = '08 December 2026';
-const menu = [
+const defaultMenu = [
   { id: 'beef-curry', category: 'Meal of the Day', name: 'Beef Curry with starch and veg', price: 6800 },
   { id: 'fish-and-chips', category: 'Meal of the Day', name: 'Grilled or Fried Fish and Chips', price: 6500 },
   { id: 'bbq-chicken', category: 'Meal of the Day', name: 'Roasted BBQ Chicken with starch and Veg', price: 5800 },
@@ -19,6 +18,11 @@ const menu = [
   { id: 'dagwood-and-chips', category: 'Call Order', name: 'Dagwood and Chips', price: 6400 },
   { id: 'chicken-strips-and-chips', category: 'Call Order', name: 'Chicken Strips and Chips', price: 5800 }
 ];
+const defaultMenuDetails = {
+  name: 'Mndhavazi Daily Lunch Menu',
+  date: '08 December 2026',
+  menu: defaultMenu
+};
 
 function pickupSlots(now = new Date()) {
   const slots = [];
@@ -40,16 +44,55 @@ async function readJson(req) {
   let body = '';
   for await (const chunk of req) {
     body += chunk;
-    if (Buffer.byteLength(body) > 16384) throw new Error('Request is too large');
+    if (Buffer.byteLength(body) > 65536) throw new Error('Request is too large');
   }
   return JSON.parse(body);
 }
 
-function createServer({ dataFile = path.join(__dirname, 'data', 'orders.jsonl') } = {}) {
+function validMenu(input) {
+  if (!input || typeof input.name !== 'string' || !input.name.trim() || input.name.trim().length > 100 ||
+      typeof input.date !== 'string' || !input.date.trim() || input.date.trim().length > 100 ||
+      !Array.isArray(input.menu) || input.menu.length === 0 || input.menu.length > 100) return false;
+  const ids = new Set();
+  return input.menu.every(item => {
+    if (!item || typeof item.id !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(item.id) ||
+        ids.has(item.id) || typeof item.category !== 'string' || !item.category.trim() ||
+        item.category.trim().length > 60 || typeof item.name !== 'string' || !item.name.trim() ||
+        item.name.trim().length > 160 || !Number.isSafeInteger(item.price) || item.price < 0 ||
+        item.price > 10000000) return false;
+    ids.add(item.id);
+    return true;
+  });
+}
+
+async function loadMenu(menuFile) {
+  try {
+    const saved = JSON.parse(await fs.readFile(menuFile, 'utf8'));
+    if (!validMenu(saved)) throw new Error('Saved menu is invalid');
+    return saved;
+  } catch (error) {
+    if (error.code === 'ENOENT') return defaultMenuDetails;
+    throw error;
+  }
+}
+
+async function saveMenu(menuFile, data) {
+  await fs.mkdir(path.dirname(menuFile), { recursive: true });
+  const temporaryFile = `${menuFile}.${randomUUID()}.tmp`;
+  await fs.writeFile(temporaryFile, JSON.stringify(data, null, 2) + '\n', { flag: 'wx' });
+  await fs.rename(temporaryFile, menuFile);
+}
+
+function createServer({
+  dataFile = path.join(__dirname, 'data', 'orders.jsonl'),
+  menuFile = path.join(__dirname, 'data', 'menu.json')
+} = {}) {
   const pages = {
     '/': ['index.html', 'text/html; charset=utf-8'],
     '/kitchen': ['kitchen.html', 'text/html; charset=utf-8'],
+    '/manage': ['manage.html', 'text/html; charset=utf-8'],
     '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
+    '/manage.js': ['manage.js', 'text/javascript; charset=utf-8'],
     '/style.css': ['style.css', 'text/css; charset=utf-8']
   };
 
@@ -63,7 +106,34 @@ function createServer({ dataFile = path.join(__dirname, 'data', 'orders.jsonl') 
         return res.end(content);
       }
       if (req.method === 'GET' && url.pathname === '/api/menu') {
-        return sendJson(res, 200, { name: 'Mndhavazi Daily Lunch Menu', date: menuDate, menu, slots: pickupSlots() });
+        const details = await loadMenu(menuFile);
+        return sendJson(res, 200, { ...details, slots: pickupSlots() });
+      }
+      if (req.method === 'PUT' && url.pathname === '/api/menu') {
+        if (!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type'] || '')) {
+          return sendJson(res, 415, { error: 'Expected a JSON menu.' });
+        }
+        let input;
+        try {
+          input = await readJson(req);
+        } catch {
+          return sendJson(res, 400, { error: 'Invalid menu.' });
+        }
+        if (!validMenu(input)) {
+          return sendJson(res, 400, { error: 'Provide a menu name, date, and up to 100 valid items with unique IDs and prices.' });
+        }
+        const details = {
+          name: input.name.trim(),
+          date: input.date.trim(),
+          menu: input.menu.map(item => ({
+            id: item.id,
+            category: item.category.trim(),
+            name: item.name.trim(),
+            price: item.price
+          }))
+        };
+        await saveMenu(menuFile, details);
+        return sendJson(res, 200, details);
       }
       if (req.method === 'GET' && url.pathname === '/api/orders') {
         let contents;
@@ -86,9 +156,12 @@ function createServer({ dataFile = path.join(__dirname, 'data', 'orders.jsonl') 
           return sendJson(res, 400, { error: 'Invalid order.' });
         }
         if (!input || typeof input.name !== 'string' || !input.name.trim() || input.name.trim().length > 100 ||
-            !pickupSlots().includes(input.pickup) || !Array.isArray(input.items) || input.items.length === 0 ||
-            input.items.length > menu.length) {
+            !pickupSlots().includes(input.pickup) || !Array.isArray(input.items) || input.items.length === 0) {
           return sendJson(res, 400, { error: 'Enter a name, choose an available pickup time, and select at least one item.' });
+        }
+        const { menu } = await loadMenu(menuFile);
+        if (input.items.length > menu.length) {
+          return sendJson(res, 400, { error: 'Invalid item or quantity.' });
         }
         const seen = new Set();
         const items = [];
@@ -132,4 +205,4 @@ if (require.main === module) {
   createServer().listen(port, '127.0.0.1', () => console.log(`Desk Order: http://127.0.0.1:${port}`));
 }
 
-module.exports = { createServer, menu, menuDate, pickupSlots };
+module.exports = { createServer, defaultMenuDetails, pickupSlots, validMenu };

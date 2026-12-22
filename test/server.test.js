@@ -8,13 +8,14 @@ const { createServer, pickupSlots } = require('../server');
 async function setup(t) {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'desk-order-'));
   const dataFile = path.join(directory, 'orders.jsonl');
-  const server = createServer({ dataFile });
+  const menuFile = path.join(directory, 'menu.json');
+  const server = createServer({ dataFile, menuFile });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   t.after(async () => {
     await new Promise(resolve => server.close(resolve));
     await fs.rm(directory, { recursive: true, force: true });
   });
-  return { base: `http://127.0.0.1:${server.address().port}`, dataFile };
+  return { base: `http://127.0.0.1:${server.address().port}`, dataFile, menuFile };
 }
 
 test('menu, order submission, and persisted kitchen orders', async t => {
@@ -73,6 +74,64 @@ test('daily lunch menu has the supplied categories and rand prices', async t => 
   assert.deepEqual([...new Set(data.menu.map(item => item.category))], [
     'Meal of the Day', 'Special', 'Carvery', 'Work Station', 'Vegetarian', 'Budget Meal', 'Call Order'
   ]);
+});
+
+test('menu editor saves changes for the customer menu and future orders', async t => {
+  const { base, menuFile } = await setup(t);
+  const original = await (await fetch(`${base}/api/menu`)).json();
+  const updated = {
+    name: 'Updated lunch menu',
+    date: '09 December 2026',
+    menu: [
+      { ...original.menu[0], name: 'Updated beef curry', price: 7250 },
+      { ...original.menu[1], id: 'new-salad', category: 'Vegetarian', name: 'Garden salad', price: 3000 }
+    ]
+  };
+  const response = await fetch(`${base}/api/menu`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(updated)
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), updated);
+  const customerMenu = await (await fetch(`${base}/api/menu`)).json();
+  assert.equal(customerMenu.name, updated.name);
+  assert.equal(customerMenu.date, updated.date);
+  assert.deepEqual(customerMenu.menu, updated.menu);
+  assert.deepEqual(JSON.parse(await fs.readFile(menuFile, 'utf8')), updated);
+
+  const orderResponse = await fetch(`${base}/api/orders`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      name: 'Sam',
+      pickup: customerMenu.slots[0],
+      items: [{ id: 'beef-curry', quantity: 1 }]
+    })
+  });
+  const order = await orderResponse.json();
+  assert.equal(orderResponse.status, 201);
+  assert.equal(order.items[0].name, 'Updated beef curry');
+  assert.equal(order.total, 7250);
+});
+
+test('menu editor rejects invalid or duplicate item IDs without changing menu', async t => {
+  const { base, menuFile } = await setup(t);
+  const original = await (await fetch(`${base}/api/menu`)).json();
+  for (const invalidMenu of [
+    { ...original, menu: [] },
+    { ...original, menu: [original.menu[0], original.menu[0]] },
+    { ...original, menu: [{ ...original.menu[0], price: -1 }] }
+  ]) {
+    const response = await fetch(`${base}/api/menu`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(invalidMenu)
+    });
+    assert.equal(response.status, 400);
+  }
+  assert.deepEqual((await (await fetch(`${base}/api/menu`)).json()).menu, original.menu);
+  await assert.rejects(fs.access(menuFile));
 });
 
 test('pickup slots are future lunch times within seven calendar days', () => {
