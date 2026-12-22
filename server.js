@@ -1,0 +1,119 @@
+const http = require('node:http');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const { randomUUID } = require('node:crypto');
+
+const menu = [
+  { id: 'egg-sandwich', name: 'Egg sandwich', description: 'Egg and cheese on a toasted roll', price: 450 },
+  { id: 'porridge', name: 'Porridge', description: 'Oats with fruit and honey', price: 350 },
+  { id: 'yogurt', name: 'Yogurt and granola', description: 'Yogurt with granola and berries', price: 400 },
+  { id: 'coffee', name: 'Coffee', description: 'Freshly brewed coffee', price: 200 }
+];
+
+function pickupSlots(now = new Date()) {
+  const slots = [];
+  for (let day = 0; day < 7; day++) {
+    for (let minute = 7 * 60; minute < 10 * 60; minute += 15) {
+      const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() + day, 0, minute);
+      if (date > now) slots.push(date.toISOString());
+    }
+  }
+  return slots;
+}
+
+function sendJson(res, status, value) {
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(JSON.stringify(value));
+}
+
+async function readJson(req) {
+  let body = '';
+  for await (const chunk of req) {
+    body += chunk;
+    if (Buffer.byteLength(body) > 16384) throw new Error('Request is too large');
+  }
+  return JSON.parse(body);
+}
+
+function createServer({ dataFile = path.join(__dirname, 'data', 'orders.jsonl') } = {}) {
+  const pages = {
+    '/': ['index.html', 'text/html; charset=utf-8'],
+    '/kitchen': ['kitchen.html', 'text/html; charset=utf-8'],
+    '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
+    '/style.css': ['style.css', 'text/css; charset=utf-8']
+  };
+
+  return http.createServer(async (req, res) => {
+    try {
+      const url = new URL(req.url, 'http://localhost');
+      if (req.method === 'GET' && pages[url.pathname]) {
+        const [file, type] = pages[url.pathname];
+        const content = await fs.readFile(path.join(__dirname, 'public', file));
+        res.writeHead(200, { 'Content-Type': type, 'X-Content-Type-Options': 'nosniff' });
+        return res.end(content);
+      }
+      if (req.method === 'GET' && url.pathname === '/api/menu') {
+        return sendJson(res, 200, { menu, slots: pickupSlots() });
+      }
+      if (req.method === 'GET' && url.pathname === '/api/orders') {
+        let contents;
+        try {
+          contents = await fs.readFile(dataFile, 'utf8');
+        } catch (error) {
+          if (error.code !== 'ENOENT') throw error;
+          contents = '';
+        }
+        return sendJson(res, 200, contents.split('\n').filter(Boolean).map(line => JSON.parse(line)));
+      }
+      if (req.method === 'POST' && url.pathname === '/api/orders') {
+        if (!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type'] || '')) {
+          return sendJson(res, 415, { error: 'Expected a JSON order.' });
+        }
+        let input;
+        try {
+          input = await readJson(req);
+        } catch {
+          return sendJson(res, 400, { error: 'Invalid order.' });
+        }
+        if (!input || typeof input.name !== 'string' || !input.name.trim() || input.name.trim().length > 100 ||
+            !pickupSlots().includes(input.pickup) || !Array.isArray(input.items) || input.items.length === 0 ||
+            input.items.length > menu.length) {
+          return sendJson(res, 400, { error: 'Enter a name, choose an available pickup time, and select at least one item.' });
+        }
+        const seen = new Set();
+        const items = [];
+        for (const item of input.items) {
+          const product = item && menu.find(entry => entry.id === item.id);
+          if (!product || seen.has(item.id) || !Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 10) {
+            return sendJson(res, 400, { error: 'Invalid item or quantity.' });
+          }
+          seen.add(item.id);
+          items.push({ id: product.id, name: product.name, price: product.price, quantity: item.quantity });
+        }
+        const order = {
+          id: randomUUID(),
+          name: input.name.trim(),
+          pickup: input.pickup,
+          items,
+          total: items.reduce((sum, item) => sum + item.price * item.quantity, 0),
+          createdAt: new Date().toISOString()
+        };
+        await fs.mkdir(path.dirname(dataFile), { recursive: true });
+        await fs.appendFile(dataFile, JSON.stringify(order) + '\n');
+        return sendJson(res, 201, order);
+      }
+      return sendJson(res, 404, { error: 'Not found.' });
+    } catch (error) {
+      console.error(error);
+      if (!res.headersSent) sendJson(res, 500, { error: 'Unable to process the request.' });
+      else res.end();
+    }
+  });
+}
+
+if (require.main === module) {
+  const port = Number(process.env.PORT || 3000);
+  createServer().listen(port, '127.0.0.1', () => console.log(`Desk Order: http://127.0.0.1:${port}`));
+}
+
+module.exports = { createServer, pickupSlots };
