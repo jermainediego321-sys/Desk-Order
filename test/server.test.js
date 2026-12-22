@@ -20,7 +20,7 @@ async function setup(t) {
 test('menu, order submission, and persisted kitchen orders', async t => {
   const { base, dataFile } = await setup(t);
   const { menu, slots } = await (await fetch(`${base}/api/menu`)).json();
-  assert.ok(menu.length > 0);
+  assert.equal(menu.length, 13);
   assert.ok(slots.length > 0);
   const response = await fetch(`${base}/api/orders`, {
     method: 'POST',
@@ -34,6 +34,7 @@ test('menu, order submission, and persisted kitchen orders', async t => {
   const order = await response.json();
   assert.equal(order.name, 'Sam');
   assert.equal(order.total, menu[0].price * 2);
+  assert.equal(order.items[0].category, menu[0].category);
   assert.equal(order.pickup, slots[0]);
   assert.deepEqual(await (await fetch(`${base}/api/orders`)).json(), [order]);
   assert.deepEqual(JSON.parse((await fs.readFile(dataFile, 'utf8')).trim()), order);
@@ -61,11 +62,24 @@ test('rejects invalid orders without saving them', async t => {
   assert.deepEqual(await (await fetch(`${base}/api/orders`)).json(), []);
 });
 
-test('pickup slots are future breakfast times within seven calendar days', () => {
-  const now = new Date(2026, 0, 1, 9, 30);
+test('daily lunch menu has the supplied categories and rand prices', async t => {
+  const { base } = await setup(t);
+  const data = await (await fetch(`${base}/api/menu`)).json();
+  assert.equal(data.name, 'Mndhavazi Daily Lunch Menu');
+  assert.equal(data.date, '08 December 2026');
+  assert.deepEqual(data.menu.map(item => item.price), [
+    6800, 6500, 5800, 6800, 9000, 13000, 7500, 6000, 4000, 3800, 5900, 6400, 5800
+  ]);
+  assert.deepEqual([...new Set(data.menu.map(item => item.category))], [
+    'Meal of the Day', 'Special', 'Carvery', 'Work Station', 'Vegetarian', 'Budget Meal', 'Call Order'
+  ]);
+});
+
+test('pickup slots are future lunch times within seven calendar days', () => {
+  const now = new Date(2026, 0, 1, 13, 30);
   const slots = pickupSlots(now).map(value => new Date(value));
-  assert.equal(slots[0].getHours(), 9);
+  assert.equal(slots[0].getHours(), 13);
   assert.equal(slots[0].getMinutes(), 45);
-  assert.ok(slots.every(slot => slot > now && slot.getHours() >= 7 && slot.getHours() < 10));
+  assert.ok(slots.every(slot => slot > now && slot.getHours() >= 11 && slot.getHours() < 14));
   assert.equal(slots.at(-1).getDate(), 7);
 });

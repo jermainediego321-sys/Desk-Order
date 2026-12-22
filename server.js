@@ -3,17 +3,27 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 
+const menuDate = '08 December 2026';
 const menu = [
-  { id: 'egg-sandwich', name: 'Egg sandwich', description: 'Egg and cheese on a toasted roll', price: 450 },
-  { id: 'porridge', name: 'Porridge', description: 'Oats with fruit and honey', price: 350 },
-  { id: 'yogurt', name: 'Yogurt and granola', description: 'Yogurt with granola and berries', price: 400 },
-  { id: 'coffee', name: 'Coffee', description: 'Freshly brewed coffee', price: 200 }
+  { id: 'beef-curry', category: 'Meal of the Day', name: 'Beef Curry with starch and veg', price: 6800 },
+  { id: 'fish-and-chips', category: 'Meal of the Day', name: 'Grilled or Fried Fish and Chips', price: 6500 },
+  { id: 'bbq-chicken', category: 'Meal of the Day', name: 'Roasted BBQ Chicken with starch and Veg', price: 5800 },
+  { id: 'thai-chicken-curry', category: 'Meal of the Day', name: 'Red Thai Chicken Curry with Starch and Veg', price: 6800 },
+  { id: 'lamb-chop', category: 'Special', name: 'Grilled Lamb Chop with starch and veg', price: 9000 },
+  { id: 'salmon', category: 'Special', name: 'Grilled Salmon with side chips only or salad and veg', price: 13000 },
+  { id: 'roasted-topside', category: 'Carvery', name: 'Roasted Topside with starch and veg', price: 7500 },
+  { id: 'chicken-pasta', category: 'Work Station', name: 'Chicken Pasta', price: 6000 },
+  { id: 'vegetable-curry', category: 'Vegetarian', name: 'Vegetable Curry served with starch and salad', price: 4000 },
+  { id: 'ox-liver', category: 'Budget Meal', name: 'Grilled Ox-Liver with starch and veg', price: 3800 },
+  { id: 'burgers', category: 'Call Order', name: 'Burgers Chicken or Beef', price: 5900 },
+  { id: 'dagwood-and-chips', category: 'Call Order', name: 'Dagwood and Chips', price: 6400 },
+  { id: 'chicken-strips-and-chips', category: 'Call Order', name: 'Chicken Strips and Chips', price: 5800 }
 ];
 
 function pickupSlots(now = new Date()) {
   const slots = [];
   for (let day = 0; day < 7; day++) {
-    for (let minute = 7 * 60; minute < 10 * 60; minute += 15) {
+    for (let minute = 11 * 60; minute < 14 * 60; minute += 15) {
       const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() + day, 0, minute);
       if (date > now) slots.push(date.toISOString());
     }
@@ -53,7 +63,7 @@ function createServer({ dataFile = path.join(__dirname, 'data', 'orders.jsonl') 
         return res.end(content);
       }
       if (req.method === 'GET' && url.pathname === '/api/menu') {
-        return sendJson(res, 200, { menu, slots: pickupSlots() });
+        return sendJson(res, 200, { name: 'Mndhavazi Daily Lunch Menu', date: menuDate, menu, slots: pickupSlots() });
       }
       if (req.method === 'GET' && url.pathname === '/api/orders') {
         let contents;
@@ -88,7 +98,13 @@ function createServer({ dataFile = path.join(__dirname, 'data', 'orders.jsonl') 
             return sendJson(res, 400, { error: 'Invalid item or quantity.' });
           }
           seen.add(item.id);
-          items.push({ id: product.id, name: product.name, price: product.price, quantity: item.quantity });
+          items.push({
+            id: product.id,
+            category: product.category,
+            name: product.name,
+            price: product.price,
+            quantity: item.quantity
+          });
         }
         const order = {
           id: randomUUID(),
@@ -116,4 +132,4 @@ if (require.main === module) {
   createServer().listen(port, '127.0.0.1', () => console.log(`Desk Order: http://127.0.0.1:${port}`));
 }
 
-module.exports = { createServer, pickupSlots };
+module.exports = { createServer, menu, menuDate, pickupSlots };

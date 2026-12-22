@@ -33,10 +33,17 @@ if (form) {
     const data = await json('/api/menu');
     menu = data.menu;
     menuContainer.replaceChildren();
+    document.querySelector('#menu-title').textContent = data.name;
+    document.querySelector('#menu-date').textContent = `Date: ${data.date}`;
+    let category;
     for (const item of menu) {
+      if (item.category !== category) {
+        category = item.category;
+        menuContainer.append(element('h3', category, 'category'));
+      }
       const card = element('div', '', 'card');
       const details = element('div', '');
-      details.append(element('h3', item.name), element('p', item.description), element('strong', money(item.price)));
+      details.append(element('h3', item.name), element('strong', money(item.price)));
       const label = element('label', `Quantity for ${item.name}`);
       const quantity = document.createElement('input');
       quantity.type = 'number';
@@ -70,7 +77,7 @@ if (form) {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: form.elements.name.value, pickup: pickup.value, items })
       });
-      message.textContent = `Order confirmed! ${order.name}, collect your breakfast ${displayTime(order.pickup)}. Total: ${money(order.total)}. Order reference: ${order.id}`;
+      message.textContent = `Order confirmed! ${order.name}, collect your lunch ${displayTime(order.pickup)}. Total: ${money(order.total)}. Order reference: ${order.id}`;
       form.reset();
       updateTotal();
     } catch (error) {
@@ -95,7 +102,7 @@ if (orders) {
         const card = element('article', '', 'order');
         card.append(element('h2', `${displayTime(order.pickup)} — ${order.name}`));
         const list = element('ul', '');
-        for (const item of order.items) list.append(element('li', `${item.quantity} × ${item.name}`));
+        for (const item of order.items) list.append(element('li', `${item.quantity} × ${item.name} (${item.category})`));
         card.append(list, element('p', `Total: ${money(order.total)} · Reference: ${order.id}`));
         orders.append(card);
       }

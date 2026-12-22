@@ -7,6 +7,7 @@ h2 { margin-top: 2rem; }
 h3, p { margin: .3rem 0 .7rem; }
 .eyebrow { color: #39744c; font-weight: 700; letter-spacing: .12em; font-size: .8rem; }
 .menu { display: grid; gap: .75rem; }
+.category { margin: 1.25rem 0 0; color: #39744c; }
 .card, .order { background: white; border: 1px solid #dce5d8; border-radius: .75rem; padding: 1rem; }
 .card { display: flex; justify-content: space-between; gap: 1rem; align-items: center; }
 .card label { max-width: 8rem; font-size: .85rem; }
